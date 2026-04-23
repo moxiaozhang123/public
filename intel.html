@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2024-2026成果统计看板</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary: #0f5f9f; --bg: #f4f7f9; }
+        body { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        h1 { color: var(--primary); text-align: center; font-size: 28px; }
+        .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .tab-btn { padding: 8px 16px; border: none; background: #eee; border-radius: 6px; cursor: pointer; font-size: 14px; transition: 0.3s; }
+        .tab-btn.active { background: var(--primary); color: white; }
+        .search-box { width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+        .table-container { overflow-x: auto; min-height: 300px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { background: #f8f9fa; color: var(--primary); position: sticky; top: 0; border-bottom: 2px solid #dee2e6; }
+        th, td { padding: 12px; border: 1px solid #eee; text-align: left; }
+        tr:hover { background: #f1f8ff; }
+        #loading { text-align: center; color: #666; padding: 50px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>科研成果在线展示系统</h1>
+    
+    <div id="loading">正在加载数据，请稍候...</div>
+
+    <div id="main-content" style="display:none;">
+        <input type="text" id="searchInput" class="search-box" placeholder="🔍 搜索当前表单内容...">
+        <div class="tabs" id="tabs"></div>
+        <div id="table-output" class="table-container"></div>
+    </div>
+</div>
+
+<script>
+    let workbookData = {};
+    const EXCEL_PATH = 'data.xlsx'; // 这里确保文件名正确
+
+    window.onload = async () => {
+        try {
+            const response = await fetch(EXCEL_PATH);
+            const arrayBuffer = await response.arrayBuffer();
+            const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+            
+            processWorkbook(workbook);
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('main-content').style.display = 'block';
+        } catch (error) {
+            document.getElementById('loading').innerHTML = `<p style="color:red">加载失败！请确保文件夹中有 data.xlsx 文件。<br>错误详情：${error.message}</p>`;
+        }
+    };
+
+    function processWorkbook(workbook) {
+        workbook.SheetNames.forEach((name, index) => {
+            const json = XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: "" });
+            if (json.length > 0) {
+                workbookData[name] = json;
+                const btn = document.createElement('button');
+                btn.className = 'tab-btn' + (index === 0 ? ' active' : '');
+                btn.innerText = name;
+                btn.onclick = () => switchSheet(name, btn);
+                document.getElementById('tabs').appendChild(btn);
+            }
+        });
+        renderTable(Object.keys(workbookData)[0]);
+    }
+
+    function switchSheet(name, btn) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('searchInput').value = '';
+        renderTable(name);
+    }
+
+    function renderTable(name, filter = '') {
+        const data = workbookData[name];
+        const headers = Object.keys(data[0]);
+        const filtered = data.filter(row => Object.values(row).some(v => String(v).toLowerCase().includes(filter.toLowerCase())));
+
+        let html = '<table><thead><tr>';
+        headers.forEach(h => html += `<th>${h}</th>`);
+        html += '</tr></thead><tbody>';
+        filtered.forEach(row => {
+            html += '<tr>';
+            headers.forEach(h => {
+                let val = row[h];
+                if (typeof val === 'number' && val > 40000 && val < 50000) val = new Date((val - 1) * 24 * 3600000 + Date.UTC(1899, 11, 30)).toISOString().split('T')[0];
+                html += `<td>${val}</td>`;
+            });
+            html += '</tr>';
+        });
+        document.getElementById('table-output').innerHTML = html + '</tbody></table>';
+    }
+
+    document.getElementById('searchInput').oninput = (e) => {
+        const activeSheet = document.querySelector('.tab-btn.active').innerText;
+        renderTable(activeSheet, e.target.value);
+    };
+</script>
+</body>
+</html>
